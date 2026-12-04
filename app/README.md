@@ -27,19 +27,6 @@
 6. **Estadísticas:** gasto de los últimos 7 días y **probabilidad de viajar** en los próximos 7 días.
 7. **Ajustes → Corregir saldo** y **Exportar mis datos (piloto)**: este último genera un CSV sin el nombre del usuario.
 
-En Ajustes, al final, debe verse: «versión final · modelo 2.0-final».
-
-## Archivos
-
-| Archivo | Contenido |
-|---|---|
-| `App.js` | La app: pantallas, saldo, historial, alertas y predicción |
-| `modelo.js` | Coeficientes del modelo. **Lo genera Python** (`exportar_modelo.py`); no se edita a mano |
-| `cargar_app.js` | Carga la lógica de `App.js` para probarla con Node.js |
-| `pruebas_logica.js` | 16 pruebas automáticas (saldo, confianza, rango, probabilidad, exportación) |
-| `prueba_modelo_js_vs_python.js` | Comprueba que la app calcula igual que Python (6 casos) |
-| `resultado_pruebas_logica.txt`, `prueba_modelo_js_vs_python.txt` | Resultados de esas pruebas |
-
 ## Modelo de Machine Learning
 
 **Modelo de dos etapas**, entrenado en Python con scikit-learn sobre un dataset **sintético**:
