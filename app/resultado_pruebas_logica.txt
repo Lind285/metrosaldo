@@ -17,4 +17,4 @@ PL15 | Pasa | modelo.js (app) es idéntico a modelo.json (Python) | idénticos |
 PL16 | Pasa | Rango con agotamiento hoy (0 días) no da días negativos | min ≥ 0 | min 0, max 1
 
 Resumen: 16/16 pruebas pasan
-Tiempo promedio de cálculo de la predicción con 60 días de historial (Node.js v22.23.5, PC): 0.216 ms
+Tiempo promedio de cálculo de la predicción con 60 días de historial (Node.js v22.23.5, PC): 0.441 ms
