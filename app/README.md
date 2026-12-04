@@ -1,53 +1,52 @@
 # MetroSaldo – App móvil (React Native + Expo)
 
-## Cómo ver la app (sin instalar nada en la computadora)
+Monedero virtual de seguimiento del saldo de la tarjeta del Metropolitano. El saldo es una **estimación** basada en lo que registra el usuario; la app no se conecta con el sistema oficial.
 
-**Opción 1 – Expo Snack (recomendada)**
+## Funcionalidades implementadas
 
-1. Instale **Expo Go** desde Play Store en un celular Android.
-2. Abra en la computadora: **https://snack.expo.dev/@lendap5/metrosaldo**
-3. En el panel derecho elija **My Device**.
-4. Abra Expo Go en el celular y escanee el código QR.
+| Historia | Funcionalidad |
+|---|---|
+| HU1 | Configuración inicial: nombre, tipo de tarifa y saldo inicial |
+| HU2 | Registrar viaje (troncal o integrada), registrar recarga y corregir saldo |
+| HU3 | Historial con filtros (todo, viajes y recargas; esta semana, este mes y todo) y totales del periodo |
+| HU4 | Alerta de saldo bajo con umbral configurable, que se puede activar o desactivar |
+| HU5 | Predicción de la fecha de agotamiento con el modelo de dos etapas (regresión logística + lineal, leído de `modelo.js`), con rango de fechas y nivel de confianza |
+| HU8 | Sugerencia de recarga para los próximos 7 días |
+| — | Estadísticas: gasto de los últimos 7 días |
+| — | Datos de demostración (simulados) |
+| — | Probabilidad de viajar y gasto esperado de los próximos 7 días (Estadísticas) |
+| — | Exportar mis datos (CSV anónimo para el piloto) |
 
-**Opción 2 – Copiar los archivos en un Snack nuevo**
-
-1. Entre a https://snack.expo.dev
-2. Reemplace el contenido de `App.js` por el `App.js` de esta carpeta.
-3. Cree un archivo nuevo llamado `modelo.js` (botón «+») y pegue el contenido de `modelo.js`.
-4. Si Snack lo pide, agregue la dependencia `@react-native-async-storage/async-storage` con **Add dependency**.
-5. Escanee el QR con Expo Go como en la opción 1.
-
-## Recorrido sugerido (2 minutos)
-
-1. **Configuración:** escriba un nombre, elija la tarifa e ingrese un saldo (por ejemplo, S/ 20).
-2. **Inicio → Registrar viaje → Confirmar:** el saldo baja S/ 1.60 con medio pasaje.
-3. **Registrar recarga:** elija un monto y confirme.
-4. **Ajustes → Cargar datos de demostración:** carga 21 días simulados para ver la predicción.
-5. **Inicio:** fecha aproximada de agotamiento, **rango de fechas**, nivel de confianza y recarga sugerida.
-6. **Estadísticas:** gasto de los últimos 7 días y **probabilidad de viajar** en los próximos 7 días.
-7. **Ajustes → Corregir saldo** y **Exportar mis datos (piloto)**: este último genera un CSV sin el nombre del usuario.
-
-## Modelo de Machine Learning
-
-**Modelo de dos etapas**, entrenado en Python con scikit-learn sobre un dataset **sintético**:
-
-1. Una **regresión logística** calcula la probabilidad de que el estudiante viaje ese día.
-2. Una **regresión lineal** estima cuánto gastará si viaja.
-
-El gasto esperado del día es la probabilidad multiplicada por el gasto si viaja. La app resta ese gasto al saldo día por día. La fecha de agotamiento es el primer día en que el saldo ya no cubre un pasaje troncal.
-
-| Días de historial | Método | Confianza |
-|---|---|---|
-| Menos de 7 | Promedio diario | Baja |
-| De 7 a 13 | Modelo de dos etapas | Media |
-| 14 o más | Modelo de dos etapas | Alta |
-
+Los datos se guardan solo en el celular, con AsyncStorage.
 
 ## Tarifas usadas (2026)
 
-| Tarifa | Troncal | Integrada |
+| Tarifa | Troncal | Integrada (alimentador + troncal) |
 |---|---|---|
 | Medio pasaje | S/ 1.60 | S/ 1.75 |
 | General | S/ 3.20 | S/ 3.50 |
 
-Los datos se guardan solo en el celular (AsyncStorage).
+## Modelo
+
+La app usa los coeficientes de la regresión lineal entrenada en Python. Están en `modelo_regresion_lineal.json`, en la carpeta `ml/`.
+
+Las reglas según los días de historial son:
+
+| Días de historial | Método | Confianza |
+|---|---|---|
+| Menos de 7 | Promedio diario | Baja |
+| De 7 a 13 | Regresión lineal | Media |
+| 14 o más | Regresión lineal | Alta |
+
+El archivo `prueba_modelo_js_vs_python.txt` muestra que, en 5 casos del dataset, la app calcula exactamente la misma fecha y el mismo gasto de 7 días que el modelo en Python.
+
+## Cómo ejecutarla (sin instalar nada en la computadora)
+
+1. Instala **Expo Go** desde Play Store en tu celular Android.
+2. Entra a https://snack.expo.dev desde la computadora.
+3. Borra el contenido de `App.js` y pega el contenido de este `App.js`.
+4. Si aparece el aviso para agregar la dependencia `@react-native-async-storage/async-storage`, haz clic en **Add dependency**.
+5. En el panel derecho elige **My Device**. Luego abre Expo Go en el celular y escanea el código QR.
+6. Haz clic en **Save** para obtener un enlace del proyecto, que sirve como evidencia.
+
+> Prueba la app en el celular, no en la vista previa web: las alertas (`Alert`) no se muestran en la versión web.

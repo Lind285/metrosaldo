@@ -1,0 +1,20 @@
+ID   | Estado | Caso | Esperado | Obtenido
+PL01 | Pasa | Viaje troncal (medio pasaje) descuenta S/ 1.60 | 18.40 | 18.40
+PL02 | Pasa | Viaje integrado (medio pasaje) descuenta S/ 1.75 | 18.25 | 18.25
+PL03 | Pasa | Recarga de S/ 20 suma al saldo | 25.00 | 25.00
+PL04 | Pasa | Corregir saldo a S/ 12.00 deja el saldo en S/ 12.00 | 12.00 | 12.00
+PL05 | Pasa | Sin viajes registrados no se muestra predicción | disponible = false | disponible = false
+PL06 | Pasa | Con 3 días de historial usa promedio y confianza baja | promedio / baja | promedio / baja
+PL07 | Pasa | Con 10 días de historial usa el modelo y confianza media | regresion / media | regresion / media
+PL08 | Pasa | Con 21 días de historial usa el modelo y confianza alta | regresion / alta | regresion / alta
+PL09 | Pasa | Saldo menor que un pasaje (S/ 1.40) se marca como agotado | agotado = true | agotado = true
+PL10 | Pasa | La fecha estimada es posterior a hoy y el gasto de 7 días es positivo | días > 0 y gasto7 > 0 | saldo S/ 12.00, 5 días, gasto7 S/ 15.84
+PL11 | Pasa | Probabilidad de viajar entre 0 y 1; domingo menor que días de clase (historial lun–vie) | 0 ≤ p ≤ 1 y p(dom) < p(lab) | p(dom) 0.09 · p(lab) mín 0.88
+PL12 | Pasa | El rango de fechas contiene la fecha estimada | desde ≤ fecha ≤ hasta | 3 ≤ 5 ≤ 7 días
+PL13 | Pasa | Con pocos datos (promedio) no se muestra rango ni probabilidad | rango = null | rango = null
+PL14 | Pasa | La exportación CSV es anónima y tiene todos los registros | sin "Camila"; 33 líneas | sin nombre; 33 líneas
+PL15 | Pasa | modelo.js (app) es idéntico a modelo.json (Python) | idénticos | idénticos (v2.0-final)
+PL16 | Pasa | Rango con agotamiento hoy (0 días) no da días negativos | min ≥ 0 | min 0, max 1
+
+Resumen: 16/16 pruebas pasan
+Tiempo promedio de cálculo de la predicción con 60 días de historial (Node.js v22.23.5, PC): 0.216 ms
