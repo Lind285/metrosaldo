@@ -383,6 +383,11 @@ function Inicio({ perfil, movimientos, prediccion, irA }) {
         ) : null}
       </View>
 
+      {/* Cambio tras el piloto (P05): acceso directo a "Corregir saldo" desde Inicio */}
+      <Pressable onPress={() => irA('corregir')} style={styles.enlaceCorregir}>
+        <Text style={styles.enlaceTexto}>¿No coincide con el torniquete? Corregir saldo ›</Text>
+      </Pressable>
+
       <View style={styles.filaBotones}>
         <Boton titulo="Registrar viaje" onPress={() => irA('viaje')} estilo={{ flex: 1, marginRight: 8 }} />
         <Boton titulo="+ Registrar recarga" tipo="secundario" onPress={() => irA('recarga')} estilo={{ flex: 1 }} />
@@ -402,7 +407,7 @@ function Inicio({ perfil, movimientos, prediccion, irA }) {
       <Text style={styles.seccion}>Último movimiento</Text>
       {ultimo ? <ItemMovimiento m={ultimo} /> : <Text style={styles.texto}>Aún no hay movimientos.</Text>}
 
-      <Text style={styles.nota}>El saldo es una estimación basada en tus registros. Si no coincide con el torniquete, corrígelo en Ajustes.</Text>
+      <Text style={styles.nota}>El saldo es una estimación basada en tus registros. Si no coincide con el torniquete, corrígelo con «Corregir saldo» (aquí arriba o en Ajustes).</Text>
     </ScrollView>
   );
 }
@@ -695,7 +700,7 @@ function Ajustes({ perfil, onCambiarPerfil, irA, onDemo, onBorrar, onExportar })
           MetroSaldo no se conecta al sistema oficial del Metropolitano. El saldo es una estimación basada en los viajes y recargas que registras. Tus datos se guardan solo en este celular.
         </Text>
       </View>
-      <Text style={[styles.nota, { textAlign: 'center' }]}>MetroSaldo · versión final · modelo {MODELO.version}</Text>
+      <Text style={[styles.nota, { textAlign: 'center' }]}>MetroSaldo · versión final 2.1 · modelo {MODELO.version}</Text>
     </ScrollView>
   );
 }
@@ -954,4 +959,6 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center' },
   tabTexto: { fontSize: 13, color: '#6e7781' },
   tabActivo: { color: ROJO, fontWeight: '700' },
+  enlaceCorregir: { alignSelf: 'flex-start', paddingVertical: 8, marginTop: 6 },
+  enlaceTexto: { color: ROJO, fontSize: 14, fontWeight: '600', textDecorationLine: 'underline' },
 });
