@@ -1,0 +1,4 @@
+modelo,accuracy,precision,recall,F1
+Siempre viaja (clase mayoritaria),0.6401,0.6401,1.0,0.7806
+Heurística: viajó ese día en las 4 semanas previas,0.7701,0.7489,0.9642,0.843
+Regresión logística (umbral 0.5),0.8626,0.8626,0.9342,0.897

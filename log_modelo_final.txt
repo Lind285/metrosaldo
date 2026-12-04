@@ -1,0 +1,66 @@
+=== 1. Partición estratificada por tarifa (semilla 42) ===
+train: 56 estudiantes {'universitaria': 46, 'general': 10} | 5096 filas
+val: 12 estudiantes {'universitaria': 9, 'general': 3} | 1092 filas
+test: 12 estudiantes {'universitaria': 10, 'general': 2} | 1092 filas
+Estudiantes compartidos entre conjuntos: 0
+
+=== 2. Validación ===
+MAE gasto val | base 1.995 | lineal 1.142 | dos etapas 1.035
+MAE fecha val (96 casos) base: 2.46 días
+MAE fecha val (96 casos) lineal: 1.47 días
+MAE fecha val (96 casos) dos_etapas: 1.45 días
+Modelo elegido en validación (menor error de fecha): dos_etapas
+Factores del rango (validación, p10 y p90 de real/predicho): 0.675 y 1.350
+Árbol elegido en validación: max_depth=8, min_samples_leaf=5
+
+=== 3. Prueba: gasto diario (S/) ===
+base        MAE 1.821 | RMSE 2.153 | R2 0.106
+lineal      MAE 1.157 | RMSE 1.652 | R2 0.474
+arbol       MAE 1.044 | RMSE 1.613 | R2 0.498
+dos_etapas  MAE 1.077 | RMSE 1.600 | R2 0.506
+
+Por tarifa (prueba):
+  general: 2 est., gasto medio 4.56 | base 3.216 | lineal 2.253 | arbol 2.036 | dos_etapas 1.784
+  universitaria: 10 est., gasto medio 2.08 | base 1.541 | lineal 0.938 | arbol 0.845 | dos_etapas 0.935
+
+=== 4. Etapa 1: ¿viajará ese día? (regresión logística, prueba) ===
+Siempre viaja (clase mayoritaria): acc 0.640 | prec 0.640 | rec 1.000 | F1 0.781
+Heurística: viajó ese día en las 4 semanas previas: acc 0.770 | prec 0.749 | rec 0.964 | F1 0.843
+Regresión logística (umbral 0.5): acc 0.863 | prec 0.863 | rec 0.934 | F1 0.897
+Matriz de confusión [[VN, FP],[FN, VP]]: [[289, 104], [46, 653]]
+Proporción de días con viaje en prueba: 0.640
+Días sin viaje con predicción > S/ 1 (lineal): 49.9 % | MAE días sin viaje 1.348 | MAE días con viaje 1.049
+Días sin viaje con predicción > S/ 1 (dos_etapas): 39.7 % | MAE días sin viaje 1.267 | MAE días con viaje 0.970
+
+=== 5. Prueba: fecha de agotamiento (saldo S/ 20) ===
+base        MAE 2.05 días | ≤1 día 51.0 % | ≤2 días 65.6 % | más tarde 45.8 % | máx 8
+lineal      MAE 1.34 días | ≤1 día 66.7 % | ≤2 días 85.4 % | más tarde 33.3 % | máx 6
+arbol       MAE 1.36 días | ≤1 día 67.7 % | ≤2 días 84.4 % | más tarde 36.5 % | máx 6
+dos_etapas  MAE 1.32 días | ≤1 día 70.8 % | ≤2 días 83.3 % | más tarde 31.2 % | máx 6
+Casos: 96 | estudiantes 12 | días reales: media 7.43, rango 1–15
+  general: 16 casos | base 1.31 | lineal 0.81 | arbol 0.69 | dos_etapas 0.50
+  universitaria: 80 casos | base 2.20 | lineal 1.45 | arbol 1.50 | dos_etapas 1.49
+Rango de fecha (dos_etapas): cubre la fecha real en 91.7 % de los casos de prueba | ancho medio 5.96 días
+Con el rango, casos en que la fecha real es ANTERIOR al inicio del rango: 3.1 %
+Bootstrap (5000) base − dos_etapas: 0.73 días, IC95 [0.46, 1.00]
+Bootstrap (5000) lineal − dos_etapas: 0.02 días, IC95 [-0.09, 0.14]
+
+=== 6. Robustez: 5 semillas (partición estratificada) ===
+semilla 42 | general_en_prueba 2 | MAE_base 1.821 | MAE_lineal 1.157 | MAE_arbol 1.044 | MAE_dos_etapas 1.077 | dias_base 2.052 | dias_lineal 1.344 | dias_arbol 1.365 | dias_dos_etapas 1.323
+semilla 1 | general_en_prueba 3 | MAE_base 1.951 | MAE_lineal 1.264 | MAE_arbol 1.116 | MAE_dos_etapas 1.173 | dias_base 2.667 | dias_lineal 1.510 | dias_arbol 1.438 | dias_dos_etapas 1.458
+semilla 7 | general_en_prueba 3 | MAE_base 1.976 | MAE_lineal 1.227 | MAE_arbol 1.133 | MAE_dos_etapas 1.156 | dias_base 2.323 | dias_lineal 1.177 | dias_arbol 1.125 | dias_dos_etapas 1.177
+semilla 123 | general_en_prueba 2 | MAE_base 1.807 | MAE_lineal 1.043 | MAE_arbol 0.941 | MAE_dos_etapas 0.987 | dias_base 2.021 | dias_lineal 1.542 | dias_arbol 1.542 | dias_dos_etapas 1.635
+semilla 2026 | general_en_prueba 2 | MAE_base 1.811 | MAE_lineal 1.164 | MAE_arbol 1.044 | MAE_dos_etapas 1.089 | dias_base 1.979 | dias_lineal 1.094 | dias_arbol 1.115 | dias_dos_etapas 1.104
+Media ± desv. días: base 2.21 ± 0.29 | lineal 1.33 ± 0.20 | arbol 1.32 ± 0.19 | dos_etapas 1.34 ± 0.21
+Fecha por tarifa, 5 semillas juntas:
+  general: 12 est., 96 casos, días reales medios 3.28 | base 1.53 | lineal 0.92 | arbol 0.98 | dos_etapas 0.97
+  universitaria: 48 est., 384 casos, días reales medios 8.43 | base 2.38 | lineal 1.44 | arbol 1.40 | dos_etapas 1.43
+
+=== 7. Estrés: comportamiento irregular no visto (modelos de la semilla 42, sin reentrenar) ===
+base        MAE gasto 1.861 | MAE fecha 3.08 días (96 casos)
+lineal      MAE gasto 1.343 | MAE fecha 1.88 días (96 casos)
+arbol       MAE gasto 1.255 | MAE fecha 1.92 días (96 casos)
+dos_etapas  MAE gasto 1.266 | MAE fecha 1.75 días (96 casos)
+Cobertura del rango en estrés: 86.5 %
+
+Modelo exportado en modelo.json y app/modelo.js (exportar_modelo.py).
