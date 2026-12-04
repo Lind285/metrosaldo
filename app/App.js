@@ -1,7 +1,22 @@
+/**
+ * MetroSaldo – App móvil (React Native + Expo)
+ * Proyecto Final – Innovación y Transformación Digital – UTP 2026-2
+ *
+ * Monedero virtual de seguimiento del saldo de la tarjeta del Metropolitano.
+ * El saldo es una ESTIMACIÓN basada en lo que registra el usuario; la app
+ * no se conecta con el sistema oficial del Metropolitano.
+ *
+ * Funciones: configuración inicial, registrar viaje (troncal o integrada),
+ * registrar recarga, saldo estimado, historial con filtros, corregir saldo,
+ * alerta de saldo bajo, predicción de agotamiento (modelo de dos etapas:
+ * regresión logística + regresión lineal) con rango de fechas, probabilidad
+ * de viajar por día, sugerencia de recarga y exportación anónima de datos.
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Pressable,
+  Share,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -11,39 +26,28 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import MODELO from './modelo';
 
 const CLAVE_DATOS = 'metrosaldo_v1';
 const ROJO = '#C8102E';
 const OSCURO = '#1F2328';
 
-// Tarifas 2026 del Metropolitano (S/)
+// Tarifas 2026 del Metropolitano (S/). Fuente: ATU, difundidas en prensa (oct. 2026).
 const TARIFAS = {
   universitaria: { troncal: 1.6, integrada: 1.75 },
   general: { troncal: 3.2, integrada: 3.5 },
 };
 
 // === INICIO MODELO ===
-// Coeficientes de la regresión lineal entrenada en Python (scikit-learn) con el
-// dataset sintético (archivo modelo_regresion_lineal.json del repositorio).
-const MODELO = {
-  intercepto: -0.4167617092359688,
-  coef: {
-    dia_mar: -0.025779074038820224,
-    dia_mie: 0.10984767715898992,
-    dia_jue: 0.1060747036855248,
-    dia_vie: -0.029240387414313715,
-    dia_sab: 0.13278951521727722,
-    dia_dom: -0.46655408009659277,
-    es_feriado: -1.7578328233122458,
-    tarifa_troncal: 0.5294398390017011,
-    prom_gasto_7d: -0.14936194591512159,
-    prom_mismo_dia_4sem: 0.7448879044867548,
-    dias_con_viaje_7d: 0.1044668021706564,
-  },
-};
+// El modelo se lee de modelo.js, que genera Python (exportar_modelo.py) a partir del
+// entrenamiento. Al reentrenar no se copia nada a mano: solo se reemplaza modelo.js.
+// Modelo principal (Proyecto Final): DOS ETAPAS
+//   1) regresión logística -> probabilidad de viajar ese día
+//   2) regresión lineal    -> gasto si viaja
+//   gasto esperado = probabilidad x gasto si viaja
 const NOMBRES_DIA = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'];
 
-// Feriados nacionales considerados
+// Feriados nacionales considerados (se pueden ampliar).
 const FERIADOS = ['2026-08-30', '2026-10-08', '2026-11-01', '2026-12-08', '2026-12-09', '2026-12-25', '2027-01-01'];
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -76,7 +80,7 @@ function gastoPorDia(movimientos) {
   return g;
 }
 
-// Días completos de historial 
+// Días completos de historial (desde el primer movimiento hasta ayer).
 function historialDias(movimientos, hoy) {
   if (!movimientos.length) return [];
   const gastos = gastoPorDia(movimientos);
@@ -88,12 +92,27 @@ function historialDias(movimientos, hoy) {
   return dias;
 }
 
+const lineal = (bloque, x) => MODELO.variables.reduce((y, k) => y + bloque.coeficientes[k] * (x[k] || 0), bloque.intercepto);
+
+// Etapa 1: probabilidad de viajar (función sigmoide de la regresión logística).
+function probViajar(x) {
+  return 1 / (1 + Math.exp(-lineal(MODELO.dos_etapas.logistica, x)));
+}
+
+// Gasto esperado del día según el modelo principal indicado en modelo.js.
 function predecirGastoDia(x) {
-  let y = MODELO.intercepto;
-  Object.keys(MODELO.coef).forEach((k) => {
-    y += MODELO.coef[k] * (x[k] || 0);
-  });
-  return Math.max(0, y);
+  if (MODELO.modelo_principal === 'dos_etapas') {
+    return probViajar(x) * Math.max(0, lineal(MODELO.dos_etapas.gasto_si_viaja, x));
+  }
+  return Math.max(0, lineal(MODELO.lineal, x));
+}
+
+// Rango de la fecha: factores calibrados en validación (cubren ~80 % de los casos).
+function rangoDias(k) {
+  const { factor_min, factor_max } = MODELO.rango_fecha;
+  const min = Math.max(0, Math.floor((k + 0.5) * factor_min - 0.5));
+  const max = Math.max(k, Math.ceil((k + 0.5) * factor_max - 0.5));
+  return { min, max };
 }
 
 function variablesDia(fecha, tarifaTroncal, p7, v7, mismoDia) {
@@ -112,7 +131,8 @@ function variablesDia(fecha, tarifaTroncal, p7, v7, mismoDia) {
 /**
  * Proyecta el saldo día a día y devuelve la fecha en que dejará de cubrir un pasaje.
  * - Menos de 7 días de historial: promedio diario (confianza baja).
- * - Desde 7 días: regresión lineal (confianza media); desde 14 días: confianza alta.
+ * - Desde 7 días: modelo de dos etapas (confianza media); desde 14 días: confianza alta.
+ * - Con el modelo se calcula además un rango de fechas (desde - hasta).
  */
 function calcularPrediccion(movimientos, perfil, ahora = new Date()) {
   const hoy = inicioDelDia(ahora);
@@ -131,12 +151,14 @@ function calcularPrediccion(movimientos, perfil, ahora = new Date()) {
   let metodo;
   let confianza;
   let gastoDe;
+  let probDe;
 
   if (n < 7) {
     metodo = 'promedio';
     confianza = 'baja';
     const prom = (hist.reduce((a, d) => a + d.gasto, 0) + gastoHoy) / (n + 1);
     gastoDe = () => prom;
+    probDe = () => null;
   } else {
     metodo = 'regresion';
     confianza = n >= 14 ? 'alta' : 'media';
@@ -149,23 +171,47 @@ function calcularPrediccion(movimientos, perfil, ahora = new Date()) {
       mismo[j] = ult4.length ? promedio(ult4.map((d) => d.gasto)) : p7;
     }
     gastoDe = (fecha) => predecirGastoDia(variablesDia(fecha, tarifa, p7, v7, mismo[diaSemana(fecha)]));
+    probDe = (fecha) => probViajar(variablesDia(fecha, tarifa, p7, v7, mismo[diaSemana(fecha)]));
   }
 
+  // De gasto diario a fecha: se resta el gasto estimado de cada día al saldo actual;
+  // la fecha de agotamiento es el primer día en que el saldo ya no cubre un pasaje troncal.
   let saldoProy = saldo;
   let fechaAgota = null;
+  let diasAgota = null;
   let gasto7 = 0;
+  const proximos = [];
   for (let k = 0; k < 60; k++) {
     const fecha = sumarDias(hoy, k);
     let g = gastoDe(fecha);
     if (k === 0) g = Math.max(0, g - gastoHoy); // lo ya gastado hoy está descontado del saldo
-    if (k < 7) gasto7 += g;
+    if (k < 7) {
+      gasto7 += g;
+      proximos.push({ fecha, gasto: g, prob: probDe(fecha) });
+    }
     saldoProy -= g;
     if (fechaAgota === null && saldoProy < tarifa) {
       fechaAgota = fecha;
+      diasAgota = k;
       if (k >= 6) break;
     }
   }
-  return { disponible: true, agotado: false, fecha: fechaAgota, metodo, confianza, diasHistorial: n, gasto7, saldo };
+  let rango = null;
+  if (diasAgota !== null && metodo === 'regresion') {
+    const r = rangoDias(diasAgota);
+    rango = { desde: sumarDias(hoy, r.min), hasta: sumarDias(hoy, r.max), min: r.min, max: r.max };
+  }
+  return { disponible: true, agotado: false, fecha: fechaAgota, diasAgota, rango, metodo, confianza, diasHistorial: n, gasto7, saldo, proximos };
+}
+// Exportación anónima para el piloto: sin nombre, solo fecha, tipo y monto.
+function generarCSV(movimientos, predicciones, perfil) {
+  const filas = ['registro,fecha,tipo,subtipo,monto,tarifa,dato_extra'];
+  movimientos.forEach((m, i) =>
+    filas.push([i + 1, m.fecha, m.tipo, m.subtipo || '', Number(m.monto).toFixed(2), perfil.tipoTarifa, ''].join(',')));
+  (predicciones || []).forEach((p, i) =>
+    filas.push([`P${i + 1}`, p.fecha, 'prediccion', p.metodo, Number(p.saldo).toFixed(2), perfil.tipoTarifa,
+      `${p.fechaAgota || ''}|${p.desde || ''}|${p.hasta || ''}`].join(',')));
+  return filas.join('\n');
 }
 // === FIN MODELO ===
 
@@ -178,7 +224,7 @@ const hora = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const nuevoId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 function generarDemo(tipoTarifa) {
-  // Datos SIMULADOS para demostración: 21 días de uso con un patrón de estudiante
+  // Datos SIMULADOS para demostración: 21 días de uso con un patrón de estudiante.
   let semilla = 7;
   const azar = () => {
     semilla = (semilla * 9301 + 49297) % 233280;
@@ -308,6 +354,8 @@ function Inicio({ perfil, movimientos, prediccion, irA }) {
   if (prediccion.disponible && !prediccion.agotado) {
     textoPred = prediccion.fecha ? `Te alcanza hasta aprox. ${fechaCorta(prediccion.fecha)}` : 'Te alcanza para más de 60 días';
   }
+  const r = prediccion.rango;
+  const textoRango = r && r.min !== r.max ? `Rango probable: entre ${fechaCorta(r.desde)} y ${fechaCorta(r.hasta)}` : null;
   const sugerido = prediccion.disponible && !prediccion.agotado ? prediccion.gasto7 - saldo : 0;
 
   return (
@@ -327,6 +375,7 @@ function Inicio({ perfil, movimientos, prediccion, irA }) {
         </View>
         <Text style={styles.saldo}>{soles(saldo)}</Text>
         <Text style={styles.tarjetaPred}>{textoPred}</Text>
+        {textoRango ? <Text style={styles.tarjetaEtiqueta}>{textoRango}</Text> : null}
         {prediccion.disponible && !prediccion.agotado ? (
           <Text style={styles.tarjetaEtiqueta}>
             Confianza {prediccion.confianza} · {prediccion.diasHistorial} días de historial
@@ -571,22 +620,40 @@ function Estadisticas({ movimientos, prediccion }) {
               {prediccion.fecha ? `Hasta aprox. ${fechaCorta(prediccion.fecha)}` : 'Más de 60 días'}
             </Text>
             <Text style={styles.tarjetaEtiqueta}>
-              Método: {prediccion.metodo === 'regresion' ? 'regresión lineal' : 'promedio diario (pocos datos)'} · confianza {prediccion.confianza}
+              Método: {prediccion.metodo === 'regresion' ? 'dos etapas (regresión logística + lineal)' : 'promedio diario (pocos datos)'} · confianza {prediccion.confianza}
             </Text>
+            {prediccion.rango && prediccion.rango.min !== prediccion.rango.max ? (
+              <Text style={styles.tarjetaEtiqueta}>
+                Rango probable: {fechaCorta(prediccion.rango.desde)} – {fechaCorta(prediccion.rango.hasta)}
+              </Text>
+            ) : null}
             <Text style={styles.tarjetaEtiqueta}>Basada en {prediccion.diasHistorial} días de historial. Con más registros, la estimación será más precisa.</Text>
           </>
         ) : (
           <Text style={styles.tarjetaPred}>{prediccion.mensaje}</Text>
         )}
       </View>
+      {prediccion.disponible && !prediccion.agotado && prediccion.metodo === 'regresion' ? (
+        <View style={styles.caja}>
+          <Text style={styles.itemTitulo}>Próximos 7 días</Text>
+          {prediccion.proximos.map((d, i) => (
+            <Fila
+              key={i}
+              etiqueta={i === 0 ? 'Hoy' : fechaCorta(d.fecha)}
+              valor={`${Math.round(100 * d.prob)} % de viajar · ${soles(d.gasto)}`}
+            />
+          ))}
+          <Text style={styles.nota}>Probabilidad de viajar (regresión logística) y gasto esperado del día.</Text>
+        </View>
+      ) : null}
       <Text style={styles.nota}>
-        Modelo: regresión lineal entrenada con datos sintéticos (simulados). Con menos de 7 días de historial se usa el promedio diario.
+        Modelo {MODELO.version}: entrenado con datos sintéticos (simulados). Con menos de 7 días de historial se usa el promedio diario. La fecha es aproximada; la alerta de saldo bajo funciona aparte del modelo.
       </Text>
     </ScrollView>
   );
 }
 
-function Ajustes({ perfil, onCambiarPerfil, irA, onDemo, onBorrar }) {
+function Ajustes({ perfil, onCambiarPerfil, irA, onDemo, onBorrar, onExportar }) {
   const [umbralTxt, setUmbralTxt] = useState(perfil.umbral.toFixed(2));
   const guardarUmbral = () => {
     const v = parseFloat(umbralTxt.replace(',', '.'));
@@ -618,6 +685,7 @@ function Ajustes({ perfil, onCambiarPerfil, irA, onDemo, onBorrar }) {
       </View>
 
       <Boton titulo="Corregir saldo" tipo="secundario" onPress={() => irA('corregir')} estilo={{ marginTop: 16 }} />
+      <Boton titulo="Exportar mis datos (piloto)" tipo="secundario" onPress={onExportar} estilo={{ marginTop: 10 }} />
       <Boton titulo="Cargar datos de demostración" tipo="secundario" onPress={onDemo} estilo={{ marginTop: 10 }} />
       <Boton titulo="Borrar todos mis datos" tipo="secundario" onPress={onBorrar} estilo={{ marginTop: 10 }} />
 
@@ -627,7 +695,7 @@ function Ajustes({ perfil, onCambiarPerfil, irA, onDemo, onBorrar }) {
           MetroSaldo no se conecta al sistema oficial del Metropolitano. El saldo es una estimación basada en los viajes y recargas que registras. Tus datos se guardan solo en este celular.
         </Text>
       </View>
-      <Text style={[styles.nota, { textAlign: 'center' }]}>MetroSaldo · versión MVP (APF3)</Text>
+      <Text style={[styles.nota, { textAlign: 'center' }]}>MetroSaldo · versión final · modelo {MODELO.version}</Text>
     </ScrollView>
   );
 }
@@ -637,6 +705,7 @@ export default function App() {
   const [cargado, setCargado] = useState(false);
   const [perfil, setPerfil] = useState(null);
   const [movimientos, setMovimientos] = useState([]);
+  const [predicciones, setPredicciones] = useState([]); // registro de predicciones (para medir el error en el piloto)
   const [pestana, setPestana] = useState('inicio');
   const [modal, setModal] = useState(null); // 'viaje' | 'recarga' | 'corregir' | null
 
@@ -647,6 +716,7 @@ export default function App() {
           const datos = JSON.parse(txt);
           setPerfil(datos.perfil);
           setMovimientos(datos.movimientos || []);
+          setPredicciones(datos.predicciones || []);
         }
       })
       .catch(() => Alert.alert('Error', 'No se pudieron leer los datos guardados.'))
@@ -655,9 +725,9 @@ export default function App() {
 
   useEffect(() => {
     if (cargado) {
-      AsyncStorage.setItem(CLAVE_DATOS, JSON.stringify({ perfil, movimientos })).catch(() => {});
+      AsyncStorage.setItem(CLAVE_DATOS, JSON.stringify({ perfil, movimientos, predicciones })).catch(() => {});
     }
-  }, [perfil, movimientos, cargado]);
+  }, [perfil, movimientos, predicciones, cargado]);
 
   const prediccion = useMemo(() => (perfil ? calcularPrediccion(movimientos, perfil) : { disponible: false }), [movimientos, perfil]);
 
@@ -691,7 +761,23 @@ export default function App() {
   };
 
   const confirmarRecarga = (monto) => {
-    agregarMovimiento({ tipo: 'recarga', monto });
+    const nuevos = [...movimientos, { id: nuevoId(), fecha: new Date().toISOString(), tipo: 'recarga', monto }];
+    setMovimientos(nuevos);
+    // Se guarda la predicción hecha tras cada recarga; en el piloto se compara con la fecha real de agotamiento.
+    const p = calcularPrediccion(nuevos, perfil);
+    if (p.disponible && !p.agotado) {
+      setPredicciones([
+        ...predicciones,
+        {
+          fecha: new Date().toISOString(),
+          saldo: p.saldo,
+          metodo: p.metodo,
+          fechaAgota: p.fecha ? claveFecha(p.fecha) : '',
+          desde: p.rango ? claveFecha(p.rango.desde) : '',
+          hasta: p.rango ? claveFecha(p.rango.hasta) : '',
+        },
+      ]);
+    }
     setModal(null);
     setPestana('inicio');
   };
@@ -715,11 +801,22 @@ export default function App() {
         text: 'Cargar',
         onPress: () => {
           setMovimientos(generarDemo(perfil.tipoTarifa));
+          setPredicciones([]);
           setPerfil({ ...perfil, demo: true });
           setPestana('inicio');
         },
       },
     ]);
+
+  const exportarDatos = () =>
+    Alert.alert(
+      'Exportar mis datos',
+      'Se compartirá un archivo de texto (CSV) con tus movimientos y predicciones, SIN tu nombre. Compártelo solo si aceptaste participar en el piloto.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Compartir', onPress: () => Share.share({ title: 'metrosaldo_datos.csv', message: generarCSV(movimientos, predicciones, perfil) }).catch(() => {}) },
+      ]
+    );
 
   const borrarTodo = () =>
     Alert.alert('Borrar datos', 'Se eliminarán tu perfil y todos tus movimientos. ¿Continuar?', [
@@ -730,6 +827,7 @@ export default function App() {
         onPress: () => {
           setPerfil(null);
           setMovimientos([]);
+          setPredicciones([]);
           setPestana('inicio');
         },
       },
@@ -764,6 +862,7 @@ export default function App() {
         irA={setModal}
         onDemo={cargarDemo}
         onBorrar={borrarTodo}
+        onExportar={exportarDatos}
       />
     );
   } else {
